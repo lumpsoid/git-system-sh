@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+
+LOG_FILE="$HOME/repos/logs/find_$(date +%Y%m%d_%H%M%S).log"
+MANIFEST_FILE="$HOME/repos/git_manifest.txt"
+
+mkdir -p "$(dirname "$LOG_FILE")"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+echo "===== Starting search for Git repositories: $(date) ====="
+
+# Define the manifest file where we'll store repo info
+echo "# Git Repository Manifest - $(date)" > "$MANIFEST_FILE"
+
+# Search for all .git directories and collect info
+find "$HOME" -type d -name ".git" | while read -r git_dir; do
+    repo_dir=$(dirname "$git_dir")
+    relative_path=${repo_dir#"$HOME/"}
+    
+    echo "PROCESSING: $relative_path"
+    
+    # Use pushd to preserve the directory stack
+    pushd "$repo_dir" > /dev/null || {
+        echo "  ERROR: Cannot access $repo_dir";
+        continue;
+    }
+    
+    # Get repository info
+    remote_url=$(git remote get-url origin 2>/dev/null || echo "No remote")
+    current_branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "detached")
+    
+    # Save repository info into the manifest file
+    echo "$relative_path $remote_url $current_branch" >> "$MANIFEST_FILE"
+    
+    popd || exit
+    echo "  COMPLETED: $relative_path"
+    echo "----------------------------------------"
+done
+
+echo "===== Finished search for Git repositories: $(date) ====="
+echo "Manifest file saved at: $MANIFEST_FILE"
